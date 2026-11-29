@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Zgłoś treść — PANS Forum{% endblock %}
+
+{% block page_heading %}
+    <h1 class="page-topbar__title">Zgłoś treść</h1>
+{% endblock %}
+
+{% block content %}
+    <section class="form-page">
+
+        <h2 class="form-title">Powód zgłoszenia</h2>
+
+        {# Formularz wysyłający dane do serwera. #}
+        <form method="post">
+
+            {# Zabezpieczenie formularza przed atakami CSRF. #}
+            {% csrf_token %}
+
+            {# Wyświetlanie ogólnych błędów formularza. #}
+            {% for error in form.non_field_errors %}
+                <p class="form-error">{{ error }}</p>
+            {% endfor %}
+
+            <div class="form-field">
+
+                {# Etykieta pola tekstowego. #}
+                <label class="form-label"
+                       for="{{ form.reason.id_for_label }}">
+                    {{ form.reason.label }}
+                </label>
+
+                {# Pole do wpisania powodu zgłoszenia. #}
+                {{ form.reason }}
+
+                {# Wyświetlanie błędów pola tekstowego. #}
+                {% for error in form.reason.errors %}
+                    <p class="field-errors">{{ error }}</p>
+                {% endfor %}
+
+            </div>
+
+            <div class="form-links">
+
+                <button type="submit"
+                        class="button button--primary">
+                    Wyślij zgłoszenie
+                </button>
+
+                <a class="form-link"
+                   href="{{ return_url|default:'/' }}">
+                    Anuluj
+                </a>
+
+            </div>
+
+        </form>
+
+    </section>
+{% endblock %}
