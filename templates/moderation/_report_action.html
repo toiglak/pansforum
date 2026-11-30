@@ -1,1 +1,25 @@
-{# M6 integration point. Required context: target_type, target_id. #}
+{# Przycisk zgłaszania posta lub komentarza. #}
+
+{% if target_id %}
+    {% url 'moderation:submit_report' target_type target_id as report_url %}
+
+    {% if report_url %}
+        <a href="{{ report_url }}"
+           class="icon-button icon-button--muted"
+           aria-label="Zgłoś treść"
+           title="Zgłoś treść">
+
+            {# Ikona flagi oznaczająca zgłoszenie treści. #}
+            <svg viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <path d="M5 21V3m0 2c5-3 9 3 14 0v11c-5 3-9-3-14 0"/>
+
+            </svg>
+
+        </a>
+    {% endif %}
+{% endif %}

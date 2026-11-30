@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}Panel moderatora — PANS Forum{% endblock %}
+
+{% block page_heading %}
+    <h1 class="page-topbar__title">Panel moderatora</h1>
+{% endblock %}
+
+{% block content %}
+
+    {# Nawigacja pomiędzy kolejką a historią zgłoszeń. #}
+    <section class="post-card">
+        <div class="post-card__main">
+            <nav class="form-links" aria-label="Panel moderatora">
+
+                <a href="{% url 'moderation:report_queue' %}"
+                   class="button{% if active_tab == 'pending' %} button--primary{% endif %}"
+                   {% if active_tab == 'pending' %}aria-current="page"{% endif %}>
+                    Oczekujące
+                </a>
+
+                <a href="{% url 'moderation:report_queue' %}?tab=history"
+                   class="button{% if active_tab == 'history' %} button--primary{% endif %}"
+                   {% if active_tab == 'history' %}aria-current="page"{% endif %}>
+                    Historia
+                </a>
+
+            </nav>
+        </div>
+    </section>
+
+    {# Wyświetlamy zgłoszenia z wybranej zakładki. #}
+    {% for report in reports %}
+
+        <article class="post-card">
+            <div class="post-card__main">
+
+                <header class="post-meta">
+                    <strong>Zgłoszenie #{{ report.id }}</strong>
+
+                    <span class="post-meta__muted">
+                        {{ report.created_at|date:"d.m.Y H:i" }}
+                    </span>
+                </header>
+
+                {# Wyświetlamy zgłoszony post lub komentarz. #}
+                {% if report.post_id %}
+
+                    <h2 class="post-title">
+                        Post: {{ report.post.title }}
+                    </h2>
+
+                    <p class="post-body">
+                        {{ report.post.body }}
+                    </p>
+
+                {% else %}
+
+                    <h2 class="post-title">
+                        Zgłoszony komentarz
+                    </h2>
+
+                    <p class="post-body">
+                        {{ report.comment.body }}
+                    </p>
+
+                {% endif %}
+
+                <p>
+                    <strong>Zgłaszający:</strong>
+                    {{ report.reporter.username }}
+                </p>
+
+                <p>
+                    <strong>Powód zgłoszenia:</strong>
+                    {{ report.reason }}
+                </p>
+
+                <p>
+                    <strong>Status:</strong>
+                    {{ report.get_status_display }}
+                </p>
+
+                {% if active_tab == "pending" %}
+
+                    {# Przyciski dostępne tylko dla oczekujących zgłoszeń. #}
+                    <form method="post"
+                          action="{% url 'moderation:review_report' report.id %}">
+
+                        {% csrf_token %}
+
+                        <div class="form-links">
+
+                            <button type="submit"
+                                    name="decision"
+                                    value="dismissed"
+                                    class="button">
+                                Odrzuć zgłoszenie
+                            </button>
+
+                            <button type="submit"
+                                    name="decision"
+                                    value="resolved"
+                                    class="button button--primary">
+                                Ukryj treść
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                {% else %}
+
+                    {# Historia zawiera informacje o podjętej decyzji. #}
+                    <p>
+                        <strong>Rozpatrzył:</strong>
+                        {{ report.reviewed_by.username|default:"Brak danych" }}
+                    </p>
+
+                    <p>
+                        <strong>Data rozpatrzenia:</strong>
+                        {{ report.reviewed_at|date:"d.m.Y H:i" }}
+                    </p>
+
+                {% endif %}
+
+            </div>
+        </article>
+
+    {% empty %}
+
+        {# Komunikat zależny od wybranej zakładki. #}
+        <section class="form-page">
+
+            {% if active_tab == "history" %}
+
+                <h2 class="form-title">Brak historii</h2>
+                <p>Nie rozpatrzono jeszcze żadnych zgłoszeń.</p>
+
+            {% else %}
+
+                <h2 class="form-title">Brak zgłoszeń</h2>
+                <p>Nie ma oczekujących zgłoszeń do rozpatrzenia.</p>
+
+            {% endif %}
+
+        </section>
+
+    {% endfor %}
+
+{% endblock %}
