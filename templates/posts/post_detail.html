@@ -3,8 +3,36 @@
 {% block title %}{{ post.title }} — PANS Forum{% endblock %}
 {% block page_heading %}<h1 class="page-topbar__title">Post</h1>{% endblock %}
 {% block content %}
-  {# M3 renders the post body here. #}
-  {% include "votes/_controls.html" with target_type="post" target_id=post.id score=score user_vote=user_vote only %}
-  {% include "comments/_list.html" with post=post comments=comments only %}
-  {% include "moderation/_report_action.html" with target_type="post" target_id=post.id only %}
+  <article class="post-card">
+    <div class="post-card__main">
+      <header class="post-meta">
+        <strong class="post-meta__author">{{ post.author.username }}</strong>
+        <span class="post-meta__muted">{{ post.created_at|date:"d.m.Y H:i" }}</span>
+        <span class="post-meta__category">{{ post.category.name }}</span>
+      </header>
+      <h2 class="post-title">{{ post.title }}</h2>
+      <p class="post-body">{{ post.body|linebreaksbr }}</p>
+
+      <footer class="post-actions">
+        <div class="post-actions__group">
+          {% include "votes/_controls.html" with target_type="post" target_id=post.id score=score user_vote=user_vote only %}
+          {% if can_edit %}
+            <a class="button button--secondary button--small" href="{% url 'posts:post_edit' post.id %}"><span class="button__label">Edytuj</span></a>
+          {% endif %}
+          {% if can_delete %}
+            <a class="button button--danger button--small" href="{% url 'posts:post_delete' post.id %}"><span class="button__label">Usuń</span></a>
+          {% endif %}
+        </div>
+        {% include "moderation/_report_action.html" with target_type="post" target_id=post.id only %}
+      </footer>
+
+      <div class="form-links">
+        <a class="form-link" href="{% url 'posts:post_list' %}">Wróć do tablicy</a>
+      </div>
+    </div>
+  </article>
+
+  <section class="thread-replies" aria-label="Komentarze">
+    {% include "comments/_list.html" with post=post comments=comments only %}
+  </section>
 {% endblock %}
