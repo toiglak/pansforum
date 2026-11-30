@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Usuń post — PANS Forum{% endblock %}
+{% block page_heading %}<h1 class="page-topbar__title">Usuń post</h1>{% endblock %}
+{% block content %}
+<div class="form-page">
+  <h2 class="form-title">Usunąć post?</h2>
+  <p class="post-body">„{{ post.title }}”</p>
+  <form method="post" class="form" style="margin-top: 20px;">
+    {% csrf_token %}
+    <button class="button button--danger" type="submit"><span class="button__label">Usuń post</span></button>
+  </form>
+  <div class="form-links">
+    <a class="form-link" href="{% url 'posts:post_detail' post.id %}">Anuluj</a>
+  </div>
+</div>
+{% endblock %}

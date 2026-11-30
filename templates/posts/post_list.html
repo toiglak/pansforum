@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ selected_category.name }} — PANS Forum{% endblock %}
+{% block page_heading %}
+<h1 class="sr-only">Posty forum</h1>
+<details class="feed-picker" data-dropdown>
+  <summary class="feed-picker__trigger" aria-label="Wybierz kategorię">
+    <span class="button__label">{{ selected_category.name }}</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </summary>
+  <div class="feed-menu feed-picker__menu" aria-label="Kategorie">
+    <div class="feed-menu__search">
+      <label for="category-filter-input" class="sr-only">Filtruj kategorie</label>
+      <input
+        id="category-filter-input"
+        class="input feed-menu__input"
+        type="search"
+        placeholder="Filtruj kategorie…"
+        autocomplete="off"
+        data-category-filter
+      >
+    </div>
+    <div class="feed-menu__list" data-category-list>
+      {% for cat in categories %}
+        <a href="{% url 'posts:post_list' %}?category={{ cat.slug|urlencode }}&amp;sort={{ selected_sort }}{% if selected_sort == 'top' %}&amp;t={{ selected_period }}{% endif %}{% if show_search %}&amp;search=1&amp;q={{ search_query|urlencode }}{% endif %}"
+           class="feed-menu__item{% if cat.active %} feed-menu__item--active{% endif %}"
+           {% if cat.active %}aria-current="page"{% endif %}>{{ cat.name }}</a>
+      {% endfor %}
+    </div>
+    <p class="feed-menu__empty" data-category-empty hidden>Brak pasujących kategorii</p>
+  </div>
+</details>
+{% endblock %}
+{% block topbar_tools %}
+<details class="feed-sort" data-dropdown>
+  <summary class="feed-sort__trigger{% if selected_sort == 'top' %} feed-sort__trigger--active{% endif %}"
+           aria-label="Sortuj posty: {% if selected_sort == 'top' %}Najwyżej oceniane — {{ selected_period_label }}{% else %}Najnowsze{% endif %}"
+           title="Sortowanie{% if selected_sort == 'top' %}: Najwyżej oceniane — {{ selected_period_label }}{% endif %}">
+    <span class="feed-sort__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+      {% if selected_sort == 'top' %}
+        <svg class="feed-sort__top-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3m-4 4 4-4 4 4"/></svg>
+      {% endif %}
+    </span>
+    {% if selected_sort == 'top' %}<span class="feed-sort__label">{{ selected_period_label }}</span>{% endif %}
+  </summary>
+  <div class="feed-menu feed-sort__menu" aria-label="Sortowanie">
+    <a class="feed-menu__item{% if selected_sort == 'recent' %} feed-menu__item--active{% endif %}"
+       href="{% url 'posts:post_list' %}?category={{ selected_category.slug|urlencode }}&amp;sort=recent{% if show_search %}&amp;search=1&amp;q={{ search_query|urlencode }}{% endif %}"
+       {% if selected_sort == 'recent' %}aria-current="page"{% endif %}>Najnowsze</a>
+    <div class="feed-menu__divider" role="separator"></div>
+    <div class="feed-menu__label">Najwyżej oceniane</div>
+    {% for period in top_periods %}
+      <a class="feed-menu__item feed-menu__item--sub{% if selected_sort == 'top' and selected_period == period.slug %} feed-menu__item--active{% endif %}"
+         href="{% url 'posts:post_list' %}?category={{ selected_category.slug|urlencode }}&amp;sort=top&amp;t={{ period.slug }}{% if show_search %}&amp;search=1&amp;q={{ search_query|urlencode }}{% endif %}"
+         {% if selected_sort == 'top' and selected_period == period.slug %}aria-current="page"{% endif %}>{{ period.label }}</a>
+    {% endfor %}
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+  {% if show_search %}
+    <form method="get" action="{% url 'posts:post_list' %}" class="feed-search" role="search">
+      <label for="feed-search-input" class="sr-only">Szukaj postów</label>
+      <input class="input" id="feed-search-input" type="search" name="q" placeholder="Szukaj postów"
+             value="{{ search_query }}" maxlength="100">
+      <input type="hidden" name="category" value="{{ selected_category.slug }}">
+      <input type="hidden" name="sort" value="{{ selected_sort }}">
+      {% if selected_sort == 'top' %}<input type="hidden" name="t" value="{{ selected_period }}">{% endif %}
+      <input type="hidden" name="search" value="1">
+      <button class="button button--primary" type="submit"><span class="button__label">Szukaj</span></button>
+    </form>
+  {% endif %}
+
+  <div class="composer">
+    {% if user.is_authenticated %}
+      <span class="avatar" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+      <a class="composer__prompt" href="{% url 'posts:post_create' %}">Napisz post…</a>
+      <a class="button button--secondary composer__button" href="{% url 'posts:post_create' %}"><span class="button__label">Dodaj post</span></a>
+    {% else %}
+      <span class="avatar avatar--guest" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.5-4.2 3.3-6.3 7.5-6.3s7 2.1 7.5 6.3"/></svg>
+      </span>
+      <a class="composer__prompt" href="{% url 'accounts:login' %}?next={% url 'posts:post_create' %}">Napisz post…</a>
+      <a class="button button--secondary composer__button" href="{% url 'accounts:login' %}?next={% url 'posts:post_create' %}"><span class="button__label">Dodaj post</span></a>
+    {% endif %}
+  </div>
+
+  <div class="post-list">
+    {% for post in posts %}
+      <article class="post-card">
+        <div class="post-card__main">
+          <header class="post-meta">
+            <strong class="post-meta__author">{{ post.author.username }}</strong>
+            <span class="post-meta__muted">{{ post.created_at|date:"d.m.Y H:i" }}</span>
+            <span class="post-meta__category">{{ post.category.name }}</span>
+          </header>
+          <h2 class="post-title">
+            <a href="{% url 'posts:post_detail' post.id %}">{{ post.title }}</a>
+          </h2>
+          <p class="post-body">{{ post.body|truncatechars:280 }}</p>
+          <footer class="post-actions">
+            <div class="post-actions__group">
+              <span class="action-pair" aria-label="Ocena posta">
+                <span class="action-stat action-stat--strong">{{ post.score }} pkt</span>
+              </span>
+              <span class="action-separator" aria-hidden="true"></span>
+              <a class="action-pair" href="{% url 'posts:post_detail' post.id %}" aria-label="Komentarze">
+                <span class="icon-button" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.4c0 4.9-3.7 8.1-8.3 8.1-1.2 0-2.3-.2-3.3-.6L4 20l1.2-4.2A7.6 7.6 0 0 1 3.7 11.4c0-4.5 3.6-7.8 8.3-7.8s8 3.3 8 7.8Z"/></svg>
+                </span>
+                <span class="action-stat">{{ post.comments_count|default:0 }}</span>
+              </a>
+            </div>
+          </footer>
+        </div>
+      </article>
+    {% empty %}
+      <div class="empty-state">
+        <p class="empty-state__title">Brak postów</p>
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}

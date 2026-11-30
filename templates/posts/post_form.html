@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} — PANS Forum{% endblock %}
+{% block page_heading %}<h1 class="page-topbar__title">{{ heading }}</h1>{% endblock %}
+{% block content %}
+<div class="form-page">
+  <h2 class="form-title">{{ heading }}</h2>
+  <form method="post" class="form">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <p class="form-error">{{ error }}</p>
+    {% endfor %}
+    {% for field in form %}
+      <div class="form-field">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endfor %}
+    <button class="button button--primary" type="submit"><span class="button__label">{{ submit_label }}</span></button>
+  </form>
+  <div class="form-links">
+    {% if post %}
+      <a class="form-link" href="{% url 'posts:post_detail' post.id %}">Anuluj</a>
+    {% else %}
+      <a class="form-link" href="{% url 'posts:post_list' %}">Anuluj</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
