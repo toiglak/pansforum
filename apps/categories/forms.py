@@ -1,4 +1,4 @@
-"""M2: formularz kategorii. Reguły walidacji pochodzą z services.py."""
+"""Formularz HTML do tworzenia i edycji kategorii (M2)."""
 
 from typing import Any
 
@@ -10,11 +10,10 @@ from .services import SLUG_MAX_LENGTH, validate_category_fields
 
 
 class CategoryForm(forms.ModelForm):
-    """Formularz dodawania i edycji kategorii.
+    """Wspólny formularz dla dodawania i edycji kategorii.
 
-    Pole slug jest nadpisane jako CharField: wbudowany walidator SlugField odrzucałby wartości
-    ze spacjami lub polskimi znakami, zanim zostałyby znormalizowane. Cała walidacja przechodzi
-    przez validate_category_fields(), więc formularz i serwisy stosują te same reguły.
+    Pole slug jest zdefiniowane jako zwykły CharField, ponieważ domyślny SlugField
+    odrzuca spacje i polskie znaki przed normalizacją adresu w services.py.
     """
 
     slug = forms.CharField(
@@ -28,14 +27,15 @@ class CategoryForm(forms.ModelForm):
         model = Category
         fields = ("name", "slug", "description")
         labels = {"name": "Nazwa", "description": "Opis"}
+        # Klasy CSS "input" i "textarea" pochodzą ze wspólnego arkusza static/css/base.css.
         widgets = {
             "name": forms.TextInput(attrs={"class": "input"}),
             "description": forms.Textarea(attrs={"class": "textarea", "rows": 4}),
         }
 
     def clean(self) -> dict[str, Any]:
+        """Przekazuje dane formularza do wspólnej walidacji w services.py bez powielania reguł."""
         cleaned = super().clean()
-        # Pola, które nie przeszły walidacji typu, są pomijane, żeby nie dublować komunikatów.
         if "name" not in cleaned or "slug" not in cleaned:
             return cleaned
         try:
@@ -43,5 +43,6 @@ class CategoryForm(forms.ModelForm):
                 cleaned["name"], cleaned["slug"], exclude_id=self.instance.pk
             )
         except ValidationError as error:
+            # Przypisanie komunikatów błędów bezpośrednio do odpowiednich pól formularza (name lub slug).
             self.add_error(None, error)
         return cleaned

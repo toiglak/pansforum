@@ -2,6 +2,7 @@
 {% block title %}Usuń kategorię | PANS Forum{% endblock %}
 {% block page_heading %}<h1 class="page-topbar__title">Kategorie</h1>{% endblock %}
 {% block content %}
+{# Ekran potwierdzenia wyświetla się na GET, a faktyczne usunięcie wykonuje dopiero wysłanie formularza POST. #}
 <div class="form-page">
   <h2 class="form-title">Usunąć kategorię „{{ category.name }}”?</h2>
   <form method="post" class="form">

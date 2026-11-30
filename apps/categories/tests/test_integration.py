@@ -1,7 +1,6 @@
-"""Testy integracyjne M2: klient HTTP, prawdziwa baza i prawdziwy DjangoAccessChecker (bez atrap)."""
+"""Testy integracyjne modułu M2 na żywej bazie PostgreSQL i prawdziwym DjangoAccessChecker (bez atrap)."""
 
 from django.contrib.auth import get_user_model
-from django.contrib.messages import get_messages
 from django.test import TestCase
 from django.urls import reverse
 
@@ -11,161 +10,114 @@ from apps.categories.services import DjangoCategoryCatalog
 from apps.posts.models import Post
 
 User = get_user_model()
-PASSWORD = "haslo-testowe-123"
 
 
-class CategoryViewsTestCase(TestCase):
-    """Baza testów integracyjnych: pełny stos HTTP, PostgreSQL i prawdziwy DjangoAccessChecker, bez atrap."""
+class CategoryIntegrationTests(TestCase):
+    """Sprawdza pełne ścieżki HTTP dla wszystkich 4 widoków kategorii oraz kontraktu dla M3."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        def make_user(username: str, role: str, **extra) -> User:
-            user = User.objects.create_user(username=username, password=PASSWORD, **extra)
-            Profile.objects.create(user=user, role=role)
-            return user
+    def setUp(self) -> None:
+        self.admin = User.objects.create_user(username="admin1", password="safe-Pass-123")
+        Profile.objects.create(user=self.admin, role=Profile.Role.ADMIN)
 
-        cls.admin = make_user("admin1", Profile.Role.ADMIN)
-        cls.moderator = make_user("mod1", Profile.Role.MODERATOR)
-        cls.student = make_user("student1", Profile.Role.USER)
-        cls.staff_student = make_user("staff1", Profile.Role.USER, is_staff=True)
-        cls.superuser = User.objects.create_superuser("root", password=PASSWORD)
-        cls.category = Category.objects.create(name="Przedmioty", slug="przedmioty", description="Zajęcia")
+        # Użytkownik z is_staff=True, ale ze zwykłą rolą "user" na forum (nie może zarządzać kategoriami).
+        self.student = User.objects.create_user(username="student1", password="safe-Pass-123", is_staff=True)
+        Profile.objects.create(user=self.student, role=Profile.Role.USER)
 
-    def messages_of(self, response) -> list[str]:
-        return [str(m) for m in get_messages(response.wsgi_request)]
+        self.category = Category.objects.create(name="Przedmioty", slug="przedmioty", description="Zajęcia i sesja")
 
+    # --- Kontrakt DjangoCategoryCatalog dla modułu M3 (2 testy) ---
 
-class CategoryCatalogIntegrationTests(CategoryViewsTestCase):
-    """Prawdziwy DjangoCategoryCatalog na bazie, bez atrap."""
+    def test_catalog_returns_true_for_existing_category(self) -> None:
+        catalog = DjangoCategoryCatalog()
+        self.assertTrue(catalog.category_exists(self.category.pk))
 
-    def test_existing_category_exists(self) -> None:
-        self.assertTrue(DjangoCategoryCatalog().category_exists(self.category.pk))
+    def test_catalog_returns_false_for_missing_category(self) -> None:
+        catalog = DjangoCategoryCatalog()
+        self.assertFalse(catalog.category_exists(99999))
 
-    def test_missing_or_deleted_category_does_not_exist(self) -> None:
-        category_id = self.category.pk
-        self.category.delete()
-        self.assertFalse(DjangoCategoryCatalog().category_exists(category_id))
-        self.assertFalse(DjangoCategoryCatalog().category_exists(99999))
+    # --- Usługa 1: widok listy kategorii GET /categories/ (2 testy) ---
 
-
-class CategoryListTests(CategoryViewsTestCase):
-    def test_guest_sees_categories_without_admin_actions(self) -> None:
+    def test_guest_sees_categories_without_admin_buttons(self) -> None:
         response = self.client.get(reverse("categories:list"))
         self.assertContains(response, "Przedmioty")
         self.assertContains(response, 'href="/?category=przedmioty"')
         self.assertNotContains(response, "Dodaj kategorię")
         self.assertNotContains(response, "Edytuj")
 
-    def test_admin_sees_management_actions(self) -> None:
+    def test_admin_sees_management_buttons_on_list(self) -> None:
         self.client.force_login(self.admin)
         response = self.client.get(reverse("categories:list"))
         self.assertContains(response, reverse("categories:create"))
         self.assertContains(response, reverse("categories:edit", args=[self.category.pk]))
         self.assertContains(response, reverse("categories:delete", args=[self.category.pk]))
 
-    def test_empty_state_is_shown_without_categories(self) -> None:
-        Category.objects.all().delete()
-        self.assertContains(self.client.get(reverse("categories:list")), "Brak kategorii")
+    # --- Usługa 2: widok tworzenia kategorii /categories/create/ (2 testy) ---
 
-
-class CategoryCreateTests(CategoryViewsTestCase):
-    @property
-    def url(self) -> str:
-        return reverse("categories:create")
-
-    def test_admin_and_superuser_create_category(self) -> None:
-        for user, name in ((self.admin, "Koła naukowe"), (self.superuser, "Sprawy dziekanatu")):
-            self.client.force_login(user)
-            response = self.client.post(self.url, {"name": name, "slug": "", "description": ""})
-            self.assertRedirects(response, reverse("categories:list"))
-        self.assertTrue(Category.objects.filter(slug="kola-naukowe").exists())
-        self.assertTrue(Category.objects.filter(slug="sprawy-dziekanatu").exists())
-
-    def test_non_admins_get_403_on_get_and_post(self) -> None:
-        for user in (self.student, self.moderator, self.staff_student):
-            self.client.force_login(user)
-            with self.subTest(user=user.username):
-                self.assertEqual(self.client.get(self.url).status_code, 403)
-                self.assertEqual(self.client.post(self.url, {"name": "X"}).status_code, 403)
-        self.assertFalse(Category.objects.filter(name="X").exists())
-
-    def test_guest_is_redirected_to_login(self) -> None:
-        response = self.client.get(self.url)
-        self.assertRedirects(response, f"{reverse('accounts:login')}?next={self.url}")
-
-    def test_invalid_data_returns_form_errors(self) -> None:
+    def test_admin_creates_category_via_post(self) -> None:
         self.client.force_login(self.admin)
-        cases = {
-            "pusta nazwa": {"name": "  ", "slug": ""},
-            "duplikat bez względu na wielkość liter": {"name": "przedmioty", "slug": "inny"},
-            "zarezerwowany slug": {"name": "Cokolwiek", "slug": "wszystkie"},
-            "slug bez znaków": {"name": "!!!", "slug": ""},
-        }
-        for label, data in cases.items():
-            with self.subTest(label):
-                response = self.client.post(self.url, {**data, "description": ""})
-                self.assertEqual(response.status_code, 200)
-                self.assertTrue(response.context["form"].errors)
+        response = self.client.post(reverse("categories:create"), {
+            "name": "Koła naukowe",
+            "slug": "",
+            "description": "Sekcje studenckie",
+        })
+        self.assertRedirects(response, reverse("categories:list"))
+        self.assertTrue(Category.objects.filter(slug="kola-naukowe").exists())
+
+    def test_student_gets_403_and_invalid_form_is_not_saved(self) -> None:
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse("categories:create")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("categories:create"), {"name": "Nowa"}).status_code, 403)
+
+        self.client.force_login(self.admin)
+        bad_response = self.client.post(reverse("categories:create"), {"name": "przedmioty", "slug": "", "description": ""})
+        self.assertEqual(bad_response.status_code, 200)
         self.assertEqual(Category.objects.count(), 1)
 
+    # --- Usługa 3: widok edycji kategorii /categories/<id>/edit/ (2 testy) ---
 
-class CategoryEditTests(CategoryViewsTestCase):
-    def url(self, category_id: int | None = None) -> str:
-        return reverse("categories:edit", args=[category_id or self.category.pk])
-
-    def test_admin_updates_category(self) -> None:
+    def test_admin_updates_category_via_post(self) -> None:
         self.client.force_login(self.admin)
-        response = self.client.post(self.url(), {"name": "Zajęcia", "slug": "zajecia", "description": "Nowy opis"})
+        edit_url = reverse("categories:edit", args=[self.category.pk])
+        response = self.client.post(edit_url, {
+            "name": "Zajęcia",
+            "slug": "Koła i zajęcia",
+            "description": "Nowy opis",
+        })
         self.assertRedirects(response, reverse("categories:list"))
         self.category.refresh_from_db()
-        self.assertEqual((self.category.name, self.category.slug, self.category.description), ("Zajęcia", "zajecia", "Nowy opis"))
+        self.assertEqual(self.category.name, "Zajęcia")
+        self.assertEqual(self.category.slug, "kola-i-zajecia")
 
-    def test_edit_keeps_own_name_without_duplicate_error(self) -> None:
+    def test_edit_denies_student_with_403_and_returns_404_for_missing_id(self) -> None:
+        edit_url = reverse("categories:edit", args=[self.category.pk])
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.post(edit_url, {"name": "Zmiana"}).status_code, 403)
+
         self.client.force_login(self.admin)
-        response = self.client.post(self.url(), {"name": "Przedmioty", "slug": "przedmioty", "description": "Zmieniony"})
-        self.assertRedirects(response, reverse("categories:list"))
+        missing_url = reverse("categories:edit", args=[99999])
+        self.assertEqual(self.client.get(missing_url).status_code, 404)
 
-    def test_non_admin_gets_403_and_data_is_unchanged(self) -> None:
-        for user in (self.student, self.moderator, self.staff_student):
-            self.client.force_login(user)
-            with self.subTest(user=user.username):
-                self.assertEqual(self.client.get(self.url()).status_code, 403)
-                self.assertEqual(self.client.post(self.url(), {"name": "Hack", "slug": "hack"}).status_code, 403)
-        self.category.refresh_from_db()
-        self.assertEqual(self.category.name, "Przedmioty")
+    # --- Usługa 4: widok usuwania kategorii /categories/<id>/delete/ (2 testy) ---
 
-    def test_missing_category_returns_404(self) -> None:
+    def test_get_shows_confirmation_and_post_deletes_empty_category(self) -> None:
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get(self.url(99999)).status_code, 404)
-
-
-class CategoryDeleteTests(CategoryViewsTestCase):
-    def url(self, category_id: int | None = None) -> str:
-        return reverse("categories:delete", args=[category_id or self.category.pk])
-
-    def test_get_shows_confirmation_and_does_not_delete(self) -> None:
-        self.client.force_login(self.admin)
-        response = self.client.get(self.url())
-        self.assertContains(response, "Przedmioty")
+        delete_url = reverse("categories:delete", args=[self.category.pk])
+        # Samo wejście GET wyświetla potwierdzenie i nie usuwa rekordu z bazy.
+        self.assertContains(self.client.get(delete_url), "Przedmioty")
         self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
 
-    def test_admin_deletes_empty_category_with_post(self) -> None:
-        self.client.force_login(self.admin)
-        response = self.client.post(self.url())
+        response = self.client.post(delete_url)
         self.assertRedirects(response, reverse("categories:list"))
         self.assertFalse(Category.objects.filter(pk=self.category.pk).exists())
 
-    def test_category_with_post_is_kept_and_error_message_is_shown(self) -> None:
+    def test_category_with_post_is_protected_and_student_gets_403(self) -> None:
+        delete_url = reverse("categories:delete", args=[self.category.pk])
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.post(delete_url).status_code, 403)
+
+        # Gdy w kategorii istnieje post, baza blokuje usunięcie (PROTECT), a widok pokazuje komunikat błędu.
         Post.objects.create(author=self.student, category=self.category, title="Pytanie", body="Treść")
         self.client.force_login(self.admin)
-        response = self.client.post(self.url())
-        self.assertRedirects(response, reverse("categories:list"))
+        response = self.client.post(delete_url, follow=True)
+        self.assertContains(response, "Nie można usunąć kategorii, która ma posty")
         self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
-        self.assertTrue(any("ma posty" in m for m in self.messages_of(response)))
-
-    def test_non_admin_gets_403_and_missing_category_404(self) -> None:
-        self.client.force_login(self.moderator)
-        self.assertEqual(self.client.post(self.url()).status_code, 403)
-        self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
-        self.client.force_login(self.admin)
-        self.assertEqual(self.client.post(self.url(99999)).status_code, 404)

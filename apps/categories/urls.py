@@ -1,10 +1,13 @@
+"""Trasy URL modułu M2 (kategorie), podpięte w głównym projekcie pod prefiksem /categories/."""
+
 from django.urls import path
 
 from . import views
 
 app_name = "categories"
 
-# Edycja i usuwanie po id: zmiana sluga nie psuje linków, a "create" nie koliduje z parametrem.
+# Ścieżki edycji i usuwania przyjmują stałe ID zamiast tekstowego sluga:
+# zmiana adresu kategorii nie psuje linku formularza, a trasa "create/" nie koliduje z parametrem.
 urlpatterns = [
     path("", views.category_list, name="list"),
     path("create/", views.category_create, name="create"),

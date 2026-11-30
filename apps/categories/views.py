@@ -1,4 +1,4 @@
-"""M2: widoki kategorii. Widok przyjmuje żądanie i woła serwis, bez własnej logiki biznesowej."""
+"""Widoki HTTP (kontroler) modułu kategorii M2. Logika biznesowa znajduje się w services.py."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -22,8 +22,8 @@ from .services import (
 
 @require_GET
 def category_list(request: HttpRequest) -> HttpResponse:
-    """Publiczna lista kategorii (GET /categories/); przyciski zarządzania widzi tylko administrator."""
-    # Flaga is_admin służy wyłącznie do wyświetlenia przycisków; uprawnienia egzekwuje serwis.
+    """Wyświetla publiczną listę kategorii dostępną dla gości i zalogowanych użytkowników."""
+    # Flaga is_admin steruje wyłącznie widocznością przycisków w szablonie; dostęp chroni warstwa usług.
     return render(request, "categories/category_list.html", {
         "categories": list_categories(),
         "is_admin": is_admin(request.user.id),
@@ -33,7 +33,8 @@ def category_list(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_http_methods(["GET", "POST"])
 def category_create(request: HttpRequest) -> HttpResponse:
-    """Dodawanie kategorii przez administratora; rola jest sprawdzana już na GET, przed pokazaniem formularza."""
+    """Obsługuje formularz dodawania nowej kategorii przez administratora."""
+    # Weryfikacja roli na początku widoku blokuje dostęp nie-adminowi już przy żądaniu GET.
     ensure_admin(request.user.id)
     form = CategoryForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -57,7 +58,8 @@ def category_create(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_http_methods(["GET", "POST"])
 def category_edit(request: HttpRequest, category_id: int) -> HttpResponse:
-    """Edycja kategorii po id; rola jest sprawdzana przed pobraniem rekordu, więc nie-admin dostaje 403, nie 404."""
+    """Obsługuje formularz edycji istniejącej kategorii przez administratora."""
+    # Weryfikacja roli przed pobraniem rekordu zwraca nie-adminowi zawsze kod 403 zamiast 404.
     ensure_admin(request.user.id)
     category = get_object_or_404(Category, pk=category_id)
     form = CategoryForm(request.POST or None, instance=category)
@@ -83,7 +85,7 @@ def category_edit(request: HttpRequest, category_id: int) -> HttpResponse:
 @login_required
 @require_http_methods(["GET", "POST"])
 def category_delete(request: HttpRequest, category_id: int) -> HttpResponse:
-    """Usuwanie kategorii: GET pokazuje potwierdzenie, a dane zmienia dopiero POST z tokenem CSRF."""
+    """Wyświetla potwierdzenie usunięcia na GET i kasuje kategorię po wysłaniu formularza POST."""
     ensure_admin(request.user.id)
     category = get_object_or_404(Category, pk=category_id)
     if request.method == "POST":
